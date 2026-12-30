@@ -283,14 +283,51 @@ function catalogCount(){
     const cs=Catalog.state;
     return cs.status==='success'?pluralGames(cs.games.length):cs.status==='error'?'Недоступно':'Завантаження…'
 }
+// ---------- Нещодавно переглянуті ігри ----------
+const RECENT_GAMES_KEY = 'gamenest_recent_games';
+const RECENT_GAMES_LIMIT = 6;
+
+function getRecentGames() {
+    try {
+        const games = JSON.parse(
+            localStorage.getItem(RECENT_GAMES_KEY) || '[]'
+        );
+
+        return Array.isArray(games) ? games : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveRecentGame(game) {
+    if (!game || !game.id) return;
+
+    const recent = getRecentGames().filter(
+        item => item.id !== game.id
+    );
+
+    recent.unshift({
+        id: game.id,
+        title: game.title,
+        developer: game.developer,
+        publisher: game.publisher,
+        releaseYear: game.releaseYear,
+        coverUrl: game.coverUrl,
+        description: game.description
+    });
+
+    localStorage.setItem(
+        RECENT_GAMES_KEY,
+        JSON.stringify(recent.slice(0, RECENT_GAMES_LIMIT))
+    );
+}
 // ---------- Головна сторінка = каталог ігор (GET /api/Games) ----------
 // One page: the hero on top, the full catalog (search, sort, reset) below it. Served at "/";
 // the old "/catalog" address opens the same page.
 function home() {
     rerender = () => home();
 
-    const cs = Catalog.state;
-    const ready = cs.status === 'success' && cs.games.length > 0;
+    const recentGames = getRecentGames();
 
     const content = `
         <main class="container" data-page="home">
@@ -311,7 +348,7 @@ function home() {
                     </p>
 
                     <div class="hero-actions">
-                        <button class="btn primary" data-scroll="catalog">
+                        <button class="btn primary" data-go="discover">
                             Переглянути каталог →
                         </button>
 
@@ -326,62 +363,23 @@ function home() {
                 </div>
             </section>
 
-            <div class="section-head" id="catalog">
-                <div>
-                    <div class="eyebrow">Вибирай наступну пригоду</div>
-                    <h2>Каталог ігор</h2>
-                    <p class="muted small">
-                        Знайди гру за назвою, розробником, видавцем або описом.
-                    </p>
-                </div>
+            ${recentGames.length ? `
+                <section style="margin-top:40px">
+                    <div class="section-head">
+                        <div>
+                            <div class="eyebrow">Твоя ігрова історія</div>
+                            <h2>Нещодавно переглянуті</h2>
+                        </div>
+                    </div>
 
-                <div class="row-actions">
-                    <span class="status" id="catalogCount">${catalogCount()}</span>
-                    <button class="btn primary" data-go="submit">
-                        ＋ Запропонувати гру
-                    </button>
-                </div>
-            </div>
-
-            ${ready ? `
-                <div class="toolbar">
-                    <input
-                        class="search"
-                        id="gameSearch"
-                        type="search"
-                        placeholder="⌕ Пошук ігор..."
-                        aria-label="Пошук ігор"
-                        value="${esc(catalogView.search)}">
-
-                   <select class="search" id="gameSort" aria-label="Сортування за назвою">
-                <option value="asc" ${catalogView.sort === 'asc' ? 'selected' : ''}>
-                    Назва: А → Я
-                </option>
-                <option value="desc" ${catalogView.sort === 'desc' ? 'selected' : ''}>
-                    Назва: Я → А
-                </option>
-            </select>
-
-            <button class="btn" id="randomGame" type="button">
-                🎲 Випадкова гра
-            </button>
-
-            <button class="btn" id="resetFilters" type="button">
-                Скинути
-            </button>
-                </div>
+                    <div class="grid">
+                        ${recentGames.map(apiGameCard).join('')}
+                    </div>
+                </section>
             ` : ''}
-
-            <div class="grid" id="gameGrid">
-                ${catalogResults()}
-            </div>
         </main>`;
 
     layout(content, 'home');
-    bindCatalogControls();
-    bindCatalogGrid();
-
-    if (cs.status === 'idle') Catalog.load();
 }
 function openApiGame(el) {
     const id = Number(el.dataset.apiGame);
@@ -623,8 +621,11 @@ function renderApiDetail(id,view,isCurrent){
             </aside>
             </div>
             </main>`,'home');
-    if(!loaded)return;
-    detailGame=g;
+       if (!loaded) return;
+
+    detailGame = g;
+    saveRecentGame(g);
+
     bindLibraryPanel(g);
     $('#proposeCorrection')?.addEventListener('click',()=>submissionForm({mode:'correction',game:g}));
     $('#editGame')?.addEventListener('click',()=>adminEditGame(g.id));
