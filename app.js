@@ -353,18 +353,22 @@ function home() {
                         aria-label="Пошук ігор"
                         value="${esc(catalogView.search)}">
 
-                    <select class="search" id="gameSort" aria-label="Сортування за назвою">
-                        <option value="asc" ${catalogView.sort === 'asc' ? 'selected' : ''}>
-                            Назва: А → Я
-                        </option>
-                        <option value="desc" ${catalogView.sort === 'desc' ? 'selected' : ''}>
-                            Назва: Я → А
-                        </option>
-                    </select>
+                   <select class="search" id="gameSort" aria-label="Сортування за назвою">
+                <option value="asc" ${catalogView.sort === 'asc' ? 'selected' : ''}>
+                    Назва: А → Я
+                </option>
+                <option value="desc" ${catalogView.sort === 'desc' ? 'selected' : ''}>
+                    Назва: Я → А
+                </option>
+            </select>
 
-                    <button class="btn" id="resetFilters" type="button">
-                        Скинути
-                    </button>
+            <button class="btn" id="randomGame" type="button">
+                🎲 Випадкова гра
+            </button>
+
+            <button class="btn" id="resetFilters" type="button">
+                Скинути
+            </button>
                 </div>
             ` : ''}
 
@@ -425,18 +429,59 @@ function bindCatalogGrid(){
         if(e.target instanceof HTMLImageElement&&e.target.matches('img[data-cover]'))onCoverError(e.target)
     },true)
 }
-function bindCatalogControls(){
-    const search=$('#gameSearch'),sort=$('#gameSort'),reset=$('#resetFilters');
-    if(search)search.addEventListener('input',()=>{catalogView.search=search.value;renderCatalogResults()});
-    if(sort)sort.addEventListener('change',()=>{catalogView.sort=sort.value==='desc'?'desc':'asc';renderCatalogResults()});
-    if(reset)reset.addEventListener('click',()=>{
-        catalogView.search='';
-        catalogView.sort='asc';
-        if(search)search.value='';
-        if(sort)sort.value='asc';
-        renderCatalogResults()
-    });
+function bindCatalogControls() {
+    const search = $('#gameSearch');
+    const sort = $('#gameSort');
+    const reset = $('#resetFilters');
+    const random = $('#randomGame');
+
+    if (search) {
+        search.addEventListener('input', () => {
+            catalogView.search = search.value;
+            renderCatalogResults();
+        });
+    }
+
+    if (sort) {
+        sort.addEventListener('change', () => {
+            catalogView.sort = sort.value === 'desc' ? 'desc' : 'asc';
+            renderCatalogResults();
+        });
+    }
+
+    if (reset) {
+        reset.addEventListener('click', () => {
+            catalogView.search = '';
+            catalogView.sort = 'asc';
+
+            if (search) search.value = '';
+            if (sort) sort.value = 'asc';
+
+            renderCatalogResults();
+        });
+    }
+
+    if (random) {
+        random.addEventListener('click', () => {
+            const games = Catalog.query(
+                Catalog.state.games,
+                catalogView
+            );
+
+            if (!games.length) {
+                toast('Немає ігор для випадкового вибору. Зміни пошуковий запит.');
+                return;
+            }
+
+            const game = games[
+                Math.floor(Math.random() * games.length)
+            ];
+
+            go('game', game.id);
+        });
+    }
 }
+
 // Updates only the grid, so the search field keeps focus while typing.
 function renderCatalogResults(){
     const grid=$('#gameGrid');
