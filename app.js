@@ -69,6 +69,11 @@ function header(active = 'home') {
                     ⌂ &nbsp;Каталог
                 </button>
 
+                <button data-go="favorites" class="${active === 'favorites' ? 'active' : ''}">
+                    ★ &nbsp;Обране
+                    <span class="nav-count">${getFavoriteGames().length}</span>
+                </button>
+                
                 <button data-go="library" class="${active === 'library' ? 'active' : ''}">
                     ▣ &nbsp;Моя бібліотека
                 </button>
@@ -237,6 +242,12 @@ function apiGameCard(g) {
             ${apiPoster(g)}
             <div class="card-body">${cardTitle(g)}${cardDescription(g.description)}
                 <div class="card-bottom">${catalogLibraryAction(g)}
+            <button class="icon-btn"
+            data-favorite-game="${esc(g.id)}"
+            title="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}"
+            aria-label="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}">
+            ${isFavoriteGame(g.id) ? '★' : '☆'}
+            </button>
                 </div>
             </div>
         </article>`;
@@ -321,6 +332,110 @@ function saveRecentGame(game) {
         JSON.stringify(recent.slice(0, RECENT_GAMES_LIMIT))
     );
 }
+// ---------- Обрані ігри ----------
+const FAVORITE_GAMES_KEY = 'gamenest_favorite_games';
+
+function getFavoriteGames() {
+    try {
+        const games = JSON.parse(
+            localStorage.getItem(FAVORITE_GAMES_KEY) || '[]'
+        );
+
+        return Array.isArray(games) ? games : [];
+    } catch {
+        return [];
+    }
+}
+
+function isFavoriteGame(id) {
+    return getFavoriteGames().some(game => game.id === id);
+}
+
+function toggleFavoriteGame(game) {
+    if (!game || !game.id) return;
+
+    const favorites = getFavoriteGames();
+    const exists = favorites.some(item => item.id === game.id);
+
+    const updated = exists
+        ? favorites.filter(item => item.id !== game.id)
+        : [...favorites, {
+            id: game.id,
+            title: game.title,
+            developer: game.developer,
+            publisher: game.publisher,
+            releaseYear: game.releaseYear,
+            coverUrl: game.coverUrl,
+            description: game.description
+        }];
+
+    localStorage.setItem(
+        FAVORITE_GAMES_KEY,
+        JSON.stringify(updated)
+    );
+}
+function clearFavoriteGames() {
+    localStorage.removeItem(FAVORITE_GAMES_KEY);
+}
+let favoritesSort = 'added';
+// ---------- Сторінка обраного ----------
+function favorites() {
+    rerender = () => favorites();
+
+    const games = [...getFavoriteGames()];
+
+if (favoritesSort === 'title') {
+    games.sort((a, b) => a.title.localeCompare(b.title, 'uk'));
+} else if (favoritesSort === 'year') {
+    games.sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0));
+}
+
+    const content = `
+        <main class="container" data-page="favorites">
+            <div class="section-head">
+                <div>
+                    <div class="eyebrow">Твоя колекція</div>
+                    <h1 style="font-size:36px">Обране ★</h1>
+                    <p class="muted small">
+                        Ігри, які ти позначив як улюблені.
+                    </p>
+                <button class="btn danger" data-clear-favorites>
+                    Очистити обране
+                </button>
+                </div>
+            </div>
+            <div class="sort-row">
+                <label for="favoritesSort">Сортувати:</label>
+                <select id="favoritesSort" data-favorites-sort>
+                    <option value="added" ${favoritesSort === 'added' ? 'selected' : ''}>
+                        За датою додавання
+                    </option>
+                    <option value="title" ${favoritesSort === 'title' ? 'selected' : ''}>
+                        За назвою
+                    </option>
+                    <option value="year" ${favoritesSort === 'year' ? 'selected' : ''}>
+                        За роком випуску
+                    </option>
+                </select>
+            </div>
+            ${games.length ? `
+                <div class="grid">
+                    ${games.map(apiGameCard).join('')}
+                </div>
+            ` : `
+                <div class="empty">
+                    <h3>Тут поки порожньо</h3>
+                    <p>Додавай ігри в обране, натискаючи на зірочку.</p>
+                    <button class="btn primary" data-go="discover">
+                        Перейти до каталогу
+                    </button>
+                </div>
+            `}
+        </main>`;
+
+    layout(content, 'favorites');
+}
+
 // ---------- Головна сторінка = каталог ігор (GET /api/Games) ----------
 // One page: the hero on top, the full catalog (search, sort, reset) below it. Served at "/";
 // the old "/catalog" address opens the same page.
@@ -485,6 +600,19 @@ function renderCatalogResults(){
     const grid=$('#gameGrid');
     if(!grid)return;
     grid.innerHTML=catalogResults();
+    $$('[data-clear-favorites]').forEach(button => {
+    button.addEventListener('click', () => {
+        if (!getFavoriteGames().length) return;
+
+        if (!confirm('Ти справді хочеш видалити всі ігри з обраного?')) {
+            return;
+        }
+
+        clearFavoriteGames();
+        favorites();
+        toast('Обране очищено.');
+    });
+});
     runHealthChecks()
 }
 // POST /api/Library/{gameId} from a catalog card, status "Planned".
@@ -2147,6 +2275,8 @@ function publicProfile(username){
 // ---------- Navigation ----------
 // Перетворює назву сторінки на URL.
 function routeUrl(page, arg) {
+    if (page === 'discover') return '/catalog';
+    if (page === 'favorites') return '/favorites';
     if (page === 'home') return '/';
     if (page === 'library') return '/library';
     if (page === 'profile') return '/profile';
@@ -2175,12 +2305,14 @@ if (page === 'adminSubmission') {
 // Відображає сторінку відповідно до маршруту.
 function renderRoute(page, arg) {
     if (page === 'home') home();
+    else if (page === 'discover') discover();
+    else if (page === 'favorites') favorites();
     else if (page === 'auth') auth();
     else if (page === 'library') libraryPage();
     else if (page === 'mygames') myGames();
     else if (page === 'profile') profile();
     else if (page === 'admin') adminPage(arg);
-else if (page === 'adminSubmission') adminSubmission(arg);
+    else if (page === 'adminSubmission') adminSubmission(arg);
     else if (page === 'settings') settings();
     else if (page === 'game') apiDetail(arg);
     else if (page === 'submit') submitGame();
@@ -2215,6 +2347,8 @@ function openCurrentRoute() {
         // The catalog is the home page now; old links and bookmarks land on it.
         window.history.replaceState({ page: 'home' }, '', '/');
         renderRoute('home');
+        } else if (path === '/favorites') {
+    renderRoute('favorites');
     } else if (path === '/library') {
         renderRoute('library');
     } else if (path === '/profile') {
@@ -2361,6 +2495,30 @@ $$('[data-action="admin-catalog-retry"]')
     .forEach(button => button.addEventListener('click', () => {
         adminCatalogGames();
     }));
+    $$('[data-favorite-game]').forEach(button => {
+    button.addEventListener('click', e => {
+        e.stopPropagation();
+
+        const id = Number(button.dataset.favoriteGame);
+
+        const game = [
+    ...Catalog.state.games,
+    ...getRecentGames(),
+    ...getFavoriteGames()
+].find(item => item.id === id);
+
+        if (!game) return;
+
+        toggleFavoriteGame(game);
+        rerender();
+    });
+});
+$$('[data-favorites-sort]').forEach(select => {
+    select.addEventListener('change', () => {
+        favoritesSort = select.value;
+        favorites();
+    });
+});
     runHealthChecks()
 }
 // Every session change (sign-in, profile loaded, 401, sign-out) re-renders the current page;
