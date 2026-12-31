@@ -27,6 +27,9 @@
             description: text(x.description),
             developer: text(x.developer),
             publisher: text(x.publisher),
+            genres: Array.isArray(x.genres)
+                ? [...new Set(x.genres.map(genre => text(genre)).filter(Boolean))]
+                : [],
             coverUrl: catalog.safeHttpsUrl(x.coverUrl),
             rawCoverUrl: text(x.coverUrl),
             releaseDate,
@@ -42,6 +45,7 @@
             coverUrl: values.coverUrl || '',
             developer: values.developer || '',
             publisher: values.publisher || '',
+            genres: values.genres || [],
             releaseDate: values.releaseDate ? `${values.releaseDate}T00:00:00Z` : null
         };
     }

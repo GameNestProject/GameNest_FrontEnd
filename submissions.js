@@ -17,7 +17,16 @@
 
     // Same limits as the backend (DTOs/GameFieldValidation.cs).
     const LIMITS = Object.freeze({ title: 200, description: 5000, name: 200, url: 2048, reason: 2000, minYear: 1950, maxYearsAhead: 10 });
-    const FIELDS = ['title', 'description', 'developer', 'publisher', 'releaseDate', 'coverUrl', 'trailerUrl'];
+    const FIELDS = [
+    'title',
+    'description',
+    'developer',
+    'publisher',
+    'genres',
+    'releaseDate',
+    'coverUrl',
+    'trailerUrl'
+];
     const STATUS = Object.freeze({
         Pending: { label: 'На розгляді', css: 'pending' },
         Approved: { label: 'Схвалено', css: 'approved' },
@@ -35,9 +44,21 @@
 
     /** Reads the form fields into trimmed values. */
     function readForm(form) {
-        const data = new FormData(form);
-        return Object.fromEntries(FIELDS.map(f => [f, text(data.get(f) ?? '')]));
-    }
+    const data = new FormData(form);
+
+    const values = Object.fromEntries(
+        FIELDS.map(f => [f, text(data.get(f) ?? '')])
+    );
+
+    values.genres = [...new Set(
+        values.genres
+            .split(',')
+            .map(genre => genre.trim())
+            .filter(Boolean)
+    )];
+
+    return values;
+}
 
     /** Returns { field: message } for invalid values (empty object when valid). */
     function validate(values) {
@@ -65,16 +86,19 @@
 
     /** Request body shared by submissions and direct creation. The date is sent as UTC midnight. */
     function gameBody(values) {
-        return {
-            title: values.title,
-            description: values.description,
-            developer: values.developer,
-            publisher: values.publisher,
-            releaseDate: values.releaseDate ? `${values.releaseDate}T00:00:00Z` : null,
-            coverUrl: values.coverUrl,
-            trailerUrl: values.trailerUrl
-        };
-    }
+    return {
+        title: values.title,
+        description: values.description,
+        developer: values.developer,
+        publisher: values.publisher,
+        genres: values.genres || [],
+        releaseDate: values.releaseDate
+            ? `${values.releaseDate}T00:00:00Z`
+            : null,
+        coverUrl: values.coverUrl,
+        trailerUrl: values.trailerUrl
+    };
+}
 
     /** Maps ASP.NET validation errors ({ errors: { CoverUrl: [...] , "$.releaseDate": [...] } }) to form fields. */
     function fieldErrors(error) {
@@ -106,6 +130,9 @@
             description: text(s.description),
             developer: text(s.developer),
             publisher: text(s.publisher),
+            genres: Array.isArray(s.genres)
+                ? s.genres.map(genre => text(genre)).filter(Boolean)
+                : [],
             coverUrl: catalog.safeHttpsUrl(s.coverUrl),
             trailerUrl: catalog.safeHttpsUrl(s.trailerUrl),
             rawCoverUrl: text(s.coverUrl),

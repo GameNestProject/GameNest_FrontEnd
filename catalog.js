@@ -37,27 +37,50 @@
     }
 
     /** Maps a backend GameResponse to the view model. Fields the backend does not have (genre, platform, ...) are not invented. */
-    function normalize(game) {
-        if (!game || typeof game !== 'object' || !Number.isInteger(game.id) || game.id <= 0) return null;
-        const parsed = typeof game.releaseDate === 'string' ? Date.parse(game.releaseDate) : NaN;
-        const releaseDate = Number.isNaN(parsed) ? null : new Date(parsed);
-        return Object.freeze({
-            source: 'api',
-            id: game.id,
-            title: text(game.title) || 'Без назви',
-            description: text(game.description),
-            developer: text(game.developer),
-            publisher: text(game.publisher),
-            coverUrl: safeHttpsUrl(game.coverUrl),
-            trailerUrl: safeHttpsUrl(game.trailerUrl),
-            releaseDate,
-            // UTC parts: the backend stores dates as UTC midnight, local time could shift them by a day.
-            releaseYear: releaseDate ? releaseDate.getUTCFullYear() : null,
-            gameTitleId: Number.isInteger(game.gameTitleId) ? game.gameTitleId : null,
-            // Archived games never appear in the catalog, but library items can still point to them.
-            isArchived: game.isArchived === true
-        });
+    
+function normalize(game) {
+    if (!game || typeof game !== 'object' || !Number.isInteger(game.id) || game.id <= 0) {
+        return null;
     }
+
+    const parsed = typeof game.releaseDate === 'string'
+        ? Date.parse(game.releaseDate)
+        : NaN;
+
+    const releaseDate = Number.isNaN(parsed)
+        ? null
+        : new Date(parsed);
+
+    const genres = Array.isArray(game.genres)
+        ? [...new Set(
+            game.genres
+                .filter(genre => typeof genre === 'string')
+                .map(genre => genre.trim())
+                .filter(Boolean)
+        )]
+        : [];
+
+    return Object.freeze({
+        source: 'api',
+        id: game.id,
+        title: text(game.title) || 'Без назви',
+        description: text(game.description),
+        developer: text(game.developer),
+        publisher: text(game.publisher),
+        genres,
+        coverUrl: safeHttpsUrl(game.coverUrl),
+        trailerUrl: safeHttpsUrl(game.trailerUrl),
+        releaseDate,
+        releaseYear: releaseDate
+            ? releaseDate.getUTCFullYear()
+            : null,
+        gameTitleId: Number.isInteger(game.gameTitleId)
+            ? game.gameTitleId
+            : null,
+        isArchived: game.isArchived === true
+    });
+}
+
 
     /** Loads the catalog once; later calls reuse the result. `force` reloads (e.g. "retry"). */
     function load({ force = false } = {}) {
@@ -134,8 +157,13 @@
     function query(games, { search = '', sort = 'asc' } = {}) {
         const needle = search.trim().toLocaleLowerCase('uk');
         const found = needle
-            ? games.filter(g => [g.title, g.developer, g.publisher, g.description]
-                .some(v => v && v.toLocaleLowerCase('uk').includes(needle)))
+            ? games.filter(g => [
+    g.title,
+    g.developer,
+    g.publisher,
+    g.description,
+    ...(g.genres || [])
+].some(v => v && v.toLocaleLowerCase('uk').includes(needle)))
             : games.slice();
         found.sort((a, b) => collator.compare(a.title, b.title) || a.id - b.id);
         return sort === 'desc' ? found.reverse() : found;
