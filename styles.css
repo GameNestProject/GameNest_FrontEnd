@@ -1715,3 +1715,160 @@ button.user-pill {
         flex-direction: column;
     }
 }
+
+/* ---------- Адаптивність панелі каталогу ---------- */
+
+.toolbar {
+    align-items: center;
+}
+
+.toolbar .search {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.toolbar .btn {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 600px) {
+    .toolbar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+    }
+
+    .toolbar .search {
+        width: 100%;
+        max-width: none;
+        grid-column: 1 / -1;
+    }
+
+    .toolbar .btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .section-head {
+        gap: 10px;
+    }
+
+    #catalogCount {
+        align-self: flex-start;
+    }
+}
+
+@media (max-width: 360px) {
+    .toolbar {
+        grid-template-columns: 1fr;
+    }
+
+    .toolbar .search,
+    .toolbar .btn {
+        grid-column: 1;
+    }
+}
+
+/* ---------- Інформація на картках каталогу ---------- */
+
+.game-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 7px 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.game-card-publisher {
+    margin: 5px 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.catalog-card .card-description {
+    margin-top: 8px;
+}
+
+/* ---------- Адаптивність карток каталогу ---------- */
+
+.catalog-card .card-body {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.catalog-card .card-title {
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+.catalog-card .game-card-meta,
+.catalog-card .game-card-publisher {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.catalog-card .game-card-meta {
+    white-space: nowrap;
+}
+
+.catalog-card .game-card-publisher {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow-wrap: anywhere;
+}
+
+.catalog-card .card-description {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    .catalog-card {
+        --card-height: 350px;
+    }
+
+    .catalog-card .card-title {
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 380px) {
+    .catalog-card {
+        --card-height: 330px;
+    }
+
+    .catalog-card .game-card-meta,
+    .catalog-card .game-card-publisher {
+        font-size: 11px;
+    }
+}
+
+/* Жанри ігор на картках */
+.game-card-genres,
+.game-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0;
+}
+
+.game-genres {
+    margin-top: 8px;
+}
+
+.genre-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 20px;
+    background: #252a35;
+    color: #e8eaf0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+}
