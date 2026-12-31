@@ -10,6 +10,71 @@
     const Submissions = window.GameNestSubmissions;
     // All data comes from the GameNest API. The only thing stored in the browser is the JWT (localStorage, session.js).
     let rerender = () => home();
+// ---------- Рейтинг ігор ----------
+const gameRatings = new Map();
+
+function getRatingStorageKey() {
+    const userId = me()?.id;
+    return `gamenest_game_ratings_${userId || 'guest'}`;
+}
+
+function loadGameRatings() {
+    const key = getRatingStorageKey();
+
+    if (gameRatings.has(key)) {
+        return gameRatings.get(key);
+    }
+
+    let ratings = {};
+
+    try {
+        const saved = localStorage.getItem(key);
+        if (saved) ratings = JSON.parse(saved);
+    } catch (error) {
+        console.error('Не вдалося завантажити оцінки:', error);
+    }
+
+    gameRatings.set(key, ratings);
+    return ratings;
+}
+
+function getGameRating(id) {
+    const ratings = loadGameRatings();
+    const userRating = Number(ratings[Number(id)]) || 0;
+
+    return {
+        userRating,
+        average: userRating,
+        count: userRating ? 1 : 0
+    };
+}
+
+function setGameRating(id, rating) {
+    const gameId = Number(id);
+    const value = Number(rating);
+
+    if (!Number.isInteger(gameId) || gameId <= 0) return;
+    if (!Number.isInteger(value) || value < 1 || value > 5) return;
+
+    const ratings = loadGameRatings();
+    ratings[gameId] = value;
+
+    try {
+        localStorage.setItem(
+            getRatingStorageKey(),
+            JSON.stringify(ratings)
+        );
+    } catch (error) {
+        console.error('Не вдалося зберегти оцінку:', error);
+        toast('Не вдалося зберегти оцінку.');
+    }
+}
+
+function getRatingStars(rating) {
+    return Array.from({ length: 5 }, (_, i) =>
+        `<span class="${i < rating ? 'filled' : ''}">★</span>`
+    ).join('');
+}
 
 function esc(v=''){
     return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -705,8 +770,34 @@ function renderApiDetail(id,view,isCurrent){
             </p>
             </div>
             </div>
+            
             <h3>Про гру
             </h3>
+            <div class="game-rating-section" data-game-rating="${esc(g.id)}">
+            
+           <div class="game-rating-section" data-game-rating="${esc(g.id)}">
+    <h3>Оцінка гри</h3>
+
+    <p class="muted small" data-rating-value>
+        ${getGameRating(g.id).userRating
+            ? `Твоя оцінка: ${getGameRating(g.id).userRating} з 5`
+            : 'Ти ще не оцінював цю гру'}
+    </p>
+
+    <div class="rating-stars rating-input">
+        ${Array.from({ length: 5 }, (_, i) => `
+            <button
+                type="button"
+                data-rate-game="${esc(g.id)}"
+                data-rating="${i + 1}"
+                class="${i < getGameRating(g.id).userRating ? 'filled' : ''}"
+                aria-label="Оцінити на ${i + 1}"
+                title="${i + 1} з 5"
+            >★</button>
+        `).join('')}
+    </div>
+</div>
+
             <p style="line-height:1.8;color:#6e655f;white-space:pre-line">${esc(g.description||'Опис цієї гри ще не додано.')}
             </p>${loaded?'':`
             <div class="notice" role="status" aria-busy="true">Оновлюємо дані гри…
@@ -2519,7 +2610,30 @@ $$('[data-favorites-sort]').forEach(select => {
         favorites();
     });
 });
-    runHealthChecks()
+$$('[data-rate-game]').forEach(button => {
+    button.addEventListener('click', () => {
+        const id = Number(button.dataset.rateGame);
+        const rating = Number(button.dataset.rating);
+
+        setGameRating(id, rating);
+
+        const section = button.closest('[data-game-rating]');
+        if (!section) return;
+
+        section.querySelectorAll('[data-rate-game]').forEach(star => {
+            const value = Number(star.dataset.rating);
+            star.classList.toggle('filled', value <= rating);
+        });
+
+        const ratingValue = section.querySelector('[data-rating-value]');
+        if (ratingValue) {
+            ratingValue.textContent = `Твоя оцінка: ${rating} з 5`;
+        }
+
+        toast(`Ти оцінив гру на ${rating} з 5 ⭐`);
+    });
+});
+               runHealthChecks()
 }
 // Every session change (sign-in, profile loaded, 401, sign-out) re-renders the current page;
 // pages that need a user fall back to the sign-in page by themselves.
