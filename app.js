@@ -10,7 +10,8 @@
     const Submissions = window.GameNestSubmissions;
     // All data comes from the GameNest API. The only thing stored in the browser is the JWT (localStorage, session.js).
     let rerender = () => home();
-// ---------- Рейтинг ігор ----------
+
+    // ---------- Рейтинг ігор ----------
 const gameRatings = new Map();
 
 function getRatingStorageKey() {
@@ -29,7 +30,18 @@ function loadGameRatings() {
 
     try {
         const saved = localStorage.getItem(key);
-        if (saved) ratings = JSON.parse(saved);
+
+        if (saved) {
+            const parsed = JSON.parse(saved);
+
+            if (
+                parsed &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed)
+            ) {
+                ratings = parsed;
+            }
+        }
     } catch (error) {
         console.error('Не вдалося завантажити оцінки:', error);
     }
@@ -40,7 +52,10 @@ function loadGameRatings() {
 
 function getGameRating(id) {
     const ratings = loadGameRatings();
-    const userRating = Number(ratings[Number(id)]) || 0;
+    const value = Number(ratings[Number(id)]);
+    const userRating = Number.isInteger(value) && value >= 1 && value <= 5
+        ? value
+        : 0;
 
     return {
         userRating,
@@ -56,14 +71,13 @@ function setGameRating(id, rating) {
     if (!Number.isInteger(gameId) || gameId <= 0) return;
     if (!Number.isInteger(value) || value < 1 || value > 5) return;
 
-    const ratings = loadGameRatings();
+    const key = getRatingStorageKey();
+    const ratings = { ...loadGameRatings() };
     ratings[gameId] = value;
 
     try {
-        localStorage.setItem(
-            getRatingStorageKey(),
-            JSON.stringify(ratings)
-        );
+        localStorage.setItem(key, JSON.stringify(ratings));
+        gameRatings.set(key, ratings);
     } catch (error) {
         console.error('Не вдалося зберегти оцінку:', error);
         toast('Не вдалося зберегти оцінку.');
@@ -246,7 +260,37 @@ function requireAdmin(){
 }
 
 // ---------- Catalog (GET /api/Games) ----------
-const catalogView={search:'',sort:'asc'};
+const catalogView = {
+    search: '',
+    sort: 'asc',
+    releaseYear: '',
+    genre: ''
+};
+function catalogGenres() {
+    return [...new Set(
+        Catalog.state.games.flatMap(game => game.genres || [])
+    )].sort((a, b) => a.localeCompare(b, 'uk'));
+}
+function getFilteredCatalogGames() {
+    let games = Catalog.query(
+        Catalog.state.games,
+        catalogView
+    );
+
+    if (catalogView.releaseYear) {
+        games = games.filter(game =>
+            String(game.releaseYear) === String(catalogView.releaseYear)
+        );
+    }
+
+    if (catalogView.genre) {
+        games = games.filter(game =>
+            (game.genres || []).includes(catalogView.genre)
+        );
+    }
+
+    return games;
+}
 const releaseDateFormat=new Intl.DateTimeFormat('uk-UA',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});
 const dateTimeFormat=new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const fmtDateTime=d=>d?dateTimeFormat.format(d):'—';
@@ -305,14 +349,24 @@ function apiGameCard(g) {
     return `
         <article class="game-card catalog-card" aria-label="Гра ${esc(g.title)}">
             ${apiPoster(g)}
-            <div class="card-body">${cardTitle(g)}${cardDescription(g.description)}
-                <div class="card-bottom">${catalogLibraryAction(g)}
-            <button class="icon-btn"
-            data-favorite-game="${esc(g.id)}"
-            title="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}"
-            aria-label="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}">
-            ${isFavoriteGame(g.id) ? '★' : '☆'}
-            </button>
+            <div class="card-body">
+                ${cardTitle(g)}
+                ${g.genres?.length ? `
+                    <div class="game-card-genres">
+                        ${g.genres.map(genre => `
+                            <span class="genre-tag">${esc(genre)}</span>
+                        `).join('')}
+                    </div>
+                ` : ''}
+                ${cardDescription(g.description)}
+                <div class="card-bottom">
+                    ${catalogLibraryAction(g)}
+                    <button class="icon-btn"
+                        data-favorite-game="${esc(g.id)}"
+                        title="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}"
+                        aria-label="${isFavoriteGame(g.id) ? 'Прибрати з обраного' : 'Додати в обране'}">
+                        ${isFavoriteGame(g.id) ? '★' : '☆'}
+                    </button>
                 </div>
             </div>
         </article>`;
@@ -346,7 +400,7 @@ function catalogResults(){
             <button class="btn primary" data-go="submit">Запропонувати гру
             </button>
             </div>`;
-    const games=Catalog.query(cs.games,catalogView);
+    const games = getFilteredCatalogGames();
     return games.length?games.map(apiGameCard).join(''):`
             <div class="empty" style="grid-column:1/-1">
             <h3>Нічого не знайдено
@@ -359,18 +413,24 @@ function catalogCount(){
     const cs=Catalog.state;
     return cs.status==='success'?pluralGames(cs.games.length):cs.status==='error'?'Недоступно':'Завантаження…'
 }
+
 // ---------- Нещодавно переглянуті ігри ----------
-const RECENT_GAMES_KEY = 'gamenest_recent_games';
 const RECENT_GAMES_LIMIT = 6;
+
+function getRecentGamesStorageKey() {
+    const userId = me()?.id;
+    return `gamenest_recent_games_${userId || 'guest'}`;
+}
 
 function getRecentGames() {
     try {
         const games = JSON.parse(
-            localStorage.getItem(RECENT_GAMES_KEY) || '[]'
+            localStorage.getItem(getRecentGamesStorageKey()) || '[]'
         );
 
         return Array.isArray(games) ? games : [];
-    } catch {
+    } catch (error) {
+        console.error('Не вдалося завантажити історію ігор:', error);
         return [];
     }
 }
@@ -378,12 +438,14 @@ function getRecentGames() {
 function saveRecentGame(game) {
     if (!game || !game.id) return;
 
+    const key = getRecentGamesStorageKey();
+
     const recent = getRecentGames().filter(
-        item => item.id !== game.id
+        item => Number(item.id) !== Number(game.id)
     );
 
     recent.unshift({
-        id: game.id,
+        id: Number(game.id),
         title: game.title,
         developer: game.developer,
         publisher: game.publisher,
@@ -392,40 +454,50 @@ function saveRecentGame(game) {
         description: game.description
     });
 
-    localStorage.setItem(
-        RECENT_GAMES_KEY,
-        JSON.stringify(recent.slice(0, RECENT_GAMES_LIMIT))
-    );
+    try {
+        localStorage.setItem(
+            key,
+            JSON.stringify(recent.slice(0, RECENT_GAMES_LIMIT))
+        );
+    } catch (error) {
+        console.error('Не вдалося зберегти історію ігор:', error);
+    }
 }
+
 // ---------- Обрані ігри ----------
-const FAVORITE_GAMES_KEY = 'gamenest_favorite_games';
+function getFavoriteStorageKey() {
+    const userId = me()?.id;
+    return `gamenest_favorite_games_${userId || 'guest'}`;
+}
 
 function getFavoriteGames() {
     try {
         const games = JSON.parse(
-            localStorage.getItem(FAVORITE_GAMES_KEY) || '[]'
+            localStorage.getItem(getFavoriteStorageKey()) || '[]'
         );
 
         return Array.isArray(games) ? games : [];
-    } catch {
+    } catch (error) {
+        console.error('Не вдалося завантажити обране:', error);
         return [];
     }
 }
 
 function isFavoriteGame(id) {
-    return getFavoriteGames().some(game => game.id === id);
+    return getFavoriteGames().some(game => game.id === Number(id));
 }
 
 function toggleFavoriteGame(game) {
     if (!game || !game.id) return;
 
+    const key = getFavoriteStorageKey();
     const favorites = getFavoriteGames();
-    const exists = favorites.some(item => item.id === game.id);
+    const exists = favorites.some(item => item.id === Number(game.id));
 
     const updated = exists
-        ? favorites.filter(item => item.id !== game.id)
+        ? favorites.filter(item => item.id !== Number(game.id))
         : [...favorites, {
-            id: game.id,
+            id: Number(game.id),
             title: game.title,
             developer: game.developer,
             publisher: game.publisher,
@@ -434,15 +506,18 @@ function toggleFavoriteGame(game) {
             description: game.description
         }];
 
-    localStorage.setItem(
-        FAVORITE_GAMES_KEY,
-        JSON.stringify(updated)
-    );
+    try {
+        localStorage.setItem(key, JSON.stringify(updated));
+    } catch (error) {
+        console.error('Не вдалося зберегти обране:', error);
+        toast('Не вдалося зберегти зміни в обраному.');
+    }
 }
+
 function clearFavoriteGames() {
-    localStorage.removeItem(FAVORITE_GAMES_KEY);
+    localStorage.removeItem(getFavoriteStorageKey());
 }
-let favoritesSort = 'added';
+
 // ---------- Сторінка обраного ----------
 function favorites() {
     rerender = () => favorites();
@@ -504,40 +579,38 @@ if (favoritesSort === 'title') {
 // ---------- Головна сторінка = каталог ігор (GET /api/Games) ----------
 // One page: the hero on top, the full catalog (search, sort, reset) below it. Served at "/";
 // the old "/catalog" address opens the same page.
+
 function home() {
     rerender = () => home();
 
     const recentGames = getRecentGames();
+    const cs = Catalog.state;
+    const ready = cs.status === 'success' && cs.games.length > 0;
 
     const content = `
         <main class="container" data-page="home">
             <section class="hero">
                 <div>
                     <div class="eyebrow">Твій особистий ігровий простір</div>
-
                     <h1>
                         Твої ігри.
                         <br>
                         <span class="accent">Твоя подорож.</span>
                     </h1>
-
                     <p>
                         Збирай ігрову бібліотеку, впорядковуй колекцію
                         та відкривай, у що пограти далі.
                         Статуси проходження ти контролюєш самостійно.
                     </p>
-
                     <div class="hero-actions">
-                        <button class="btn primary" data-go="discover">
+                        <button class="btn primary" data-scroll="gameCatalog">
                             Переглянути каталог →
                         </button>
-
                         <button class="btn" data-go="library">
                             Моя бібліотека
                         </button>
                     </div>
                 </div>
-
                 <div class="hero-art">
                     <img src="/assets/gamenest-logo.png" alt="GameNest">
                 </div>
@@ -551,16 +624,90 @@ function home() {
                             <h2>Нещодавно переглянуті</h2>
                         </div>
                     </div>
-
                     <div class="grid">
                         ${recentGames.map(apiGameCard).join('')}
                     </div>
                 </section>
             ` : ''}
+
+            <section id="gameCatalog" style="margin-top:40px">
+                <div class="section-head">
+                    <div>
+                        <div class="eyebrow">Знайди свою наступну пригоду</div>
+                        <h2>Каталог ігор</h2>
+                        <p class="muted small">
+                            Шукай ігри та сортуй їх за назвою.
+                        </p>
+                    </div>
+                    <span class="status" id="catalogCount">
+                        ${catalogCount()}
+                    </span>
+                </div>
+
+                <div class="toolbar">
+    <input
+        class="search"
+        id="gameSearch"
+        type="search"
+        placeholder="⌕ Пошук ігор..."
+        aria-label="Пошук ігор"
+        value="${esc(catalogView.search)}">
+
+    <select class="search" id="gameSort" aria-label="Сортування за назвою">
+        <option value="asc" ${catalogView.sort === 'asc' ? 'selected' : ''}>
+            Назва: А → Я
+        </option>
+        <option value="desc" ${catalogView.sort === 'desc' ? 'selected' : ''}>
+            Назва: Я → А
+        </option>
+    </select>
+
+    <select class="search" id="gameYear" aria-label="Фільтр за роком випуску">
+        <option value="">Усі роки</option>
+        ${[...new Set(
+            Catalog.state.games
+                .map(game => game.releaseYear)
+                .filter(Boolean)
+        )]
+            .sort((a, b) => b - a)
+            .map(year => `
+                <option value="${year}" ${String(catalogView.releaseYear) === String(year) ? 'selected' : ''}>
+                    ${year}
+                </option>
+            `).join('')}
+    </select>
+
+    <select class="search" id="gameGenre" aria-label="Фільтр за жанром">
+        <option value="">Усі жанри</option>
+        ${catalogGenres().map(genre => `
+            <option value="${esc(genre)}" ${catalogView.genre === genre ? 'selected' : ''}>
+                ${esc(genre)}
+            </option>
+        `).join('')}
+    </select>
+
+    <button class="btn" id="resetFilters" type="button">
+        Скинути
+    </button>
+
+    <button class="btn dark" id="randomGame" type="button">
+        🎲 Випадкова гра
+    </button>
+</div>
+
+                <div class="grid" id="gameGrid">
+                    ${catalogResults()}
+                </div>
+            </section>
         </main>`;
 
     layout(content, 'home');
+    bindCatalogControls();
+    bindCatalogGrid();
+
+    if (cs.status === 'idle') Catalog.load();
 }
+
 function openApiGame(el) {
     const id = Number(el.dataset.apiGame);
 
@@ -610,6 +757,8 @@ function bindCatalogGrid(){
 function bindCatalogControls() {
     const search = $('#gameSearch');
     const sort = $('#gameSort');
+    const year = $('#gameYear');
+    const genre = $('#gameGenre');
     const reset = $('#resetFilters');
     const random = $('#randomGame');
 
@@ -627,10 +776,30 @@ function bindCatalogControls() {
         });
     }
 
+    if (year) {
+    year.addEventListener('change', () => {
+        catalogView.releaseYear = year.value;
+        renderCatalogResults();
+    });
+    }
+
+    if (genre) {
+    genre.addEventListener('change', () => {
+        catalogView.genre = genre.value;
+        renderCatalogResults();
+    });
+    }
+
     if (reset) {
         reset.addEventListener('click', () => {
             catalogView.search = '';
             catalogView.sort = 'asc';
+            catalogView.releaseYear = '';
+            catalogView.genre = '';
+            
+            if (genre) genre.value = '';
+
+            if (year) year.value = '';
 
             if (search) search.value = '';
             if (sort) sort.value = 'asc';
@@ -641,10 +810,7 @@ function bindCatalogControls() {
 
     if (random) {
         random.addEventListener('click', () => {
-            const games = Catalog.query(
-                Catalog.state.games,
-                catalogView
-            );
+            const games = getFilteredCatalogGames();
 
             if (!games.length) {
                 toast('Немає ігор для випадкового вибору. Зміни пошуковий запит.');
@@ -661,24 +827,53 @@ function bindCatalogControls() {
 }
 
 // Updates only the grid, so the search field keeps focus while typing.
-function renderCatalogResults(){
-    const grid=$('#gameGrid');
-    if(!grid)return;
-    grid.innerHTML=catalogResults();
-    $$('[data-clear-favorites]').forEach(button => {
-    button.addEventListener('click', () => {
-        if (!getFavoriteGames().length) return;
+// Updates only the grid, so the search field keeps focus while typing.
+function renderCatalogResults() {
+    const grid = $('#gameGrid');
+    if (!grid) return;
 
-        if (!confirm('Ти справді хочеш видалити всі ігри з обраного?')) {
-            return;
-        }
+    const yearSelect = $('#gameYear');
 
-        clearFavoriteGames();
-        favorites();
-        toast('Обране очищено.');
-    });
-});
-    runHealthChecks()
+    if (yearSelect && Catalog.state.status === 'success') {
+        const years = [...new Set(
+            Catalog.state.games
+                .map(game => game.releaseYear)
+                .filter(Boolean)
+        )].sort((a, b) => b - a);
+
+        yearSelect.innerHTML = `
+            <option value="">Усі роки</option>
+            ${years.map(year => `
+                <option value="${year}">${year}</option>
+            `).join('')}
+        `;
+
+        yearSelect.value = catalogView.releaseYear;
+    }
+
+    const genreSelect = $('#gameGenre');
+
+    if (genreSelect && Catalog.state.status === 'success') {
+        genreSelect.innerHTML = `
+            <option value="">Усі жанри</option>
+            ${catalogGenres().map(genre => `
+                <option value="${esc(genre)}">${esc(genre)}</option>
+            `).join('')}
+        `;
+
+        genreSelect.value = catalogView.genre;
+    }
+
+    grid.innerHTML = catalogResults();
+
+    const count = $('#catalogCount');
+
+    if (count && Catalog.state.status === 'success') {
+        const games = getFilteredCatalogGames();
+        count.textContent = pluralGames(games.length);
+    }
+
+    runHealthChecks();
 }
 // POST /api/Library/{gameId} from a catalog card, status "Planned".
 async function quickAddToLibrary(gameId,button){
@@ -773,9 +968,8 @@ function renderApiDetail(id,view,isCurrent){
             
             <h3>Про гру
             </h3>
-            <div class="game-rating-section" data-game-rating="${esc(g.id)}">
             
-           <div class="game-rating-section" data-game-rating="${esc(g.id)}">
+         <div class="game-rating-section" data-game-rating="${esc(g.id)}">
     <h3>Оцінка гри</h3>
 
     <p class="muted small" data-rating-value>
@@ -994,7 +1188,17 @@ function gameFieldsForm(id,submitLabel,{trailer=true}={}){
             <form id="${id}" class="form-grid" novalidate>${field('title','Назва гри *',`
             <input id="${id}-title" name="title" required maxlength="${L.title}" autocomplete="off" placeholder="Наприклад, Hollow Knight: Silksong">`)}${field('releaseDate','Дата виходу',`
             <input id="${id}-releaseDate" name="releaseDate" type="date" min="${L.minYear}-01-01">`)}${field('developer','Розробник',`
-            <input id="${id}-developer" name="developer" maxlength="${L.name}" autocomplete="off">`)}${field('publisher','Видавець',`
+            ${field('publisher','Видавець',`
+    <input id="${id}-publisher" name="publisher" maxlength="${L.name}" autocomplete="off">`)}
+
+${field('genres', 'Жанри (через кому)', `
+    <input
+        id="${id}-genres"
+        name="genres"
+        type="text"
+        placeholder="RPG, Фентезі, Пригоди"
+        autocomplete="off">
+`)}
             <input id="${id}-publisher" name="publisher" maxlength="${L.name}" autocomplete="off">`)}${field('coverUrl','Обкладинка (URL)',`
             <input id="${id}-coverUrl" name="coverUrl" type="url" inputmode="url" maxlength="${L.url}" placeholder="https://…">`,!trailer)}${trailer?field('trailerUrl','YouTube-трейлер (посилання)',`
             <input id="${id}-trailerUrl" name="trailerUrl" type="url" inputmode="url" maxlength="${L.url}" placeholder="https://…">`):''}${field('description','Опис',`
@@ -1014,14 +1218,17 @@ function fillGameForm(form,values){
         if(input&&value!==undefined&&value!==null)input.value=value
     }
 }
-const formValuesOf=x=>({
-    title:x.title||'',
-    releaseDate:dateInput(x.releaseDate),
-    developer:x.developer||'',
-    publisher:x.publisher||'',
-    coverUrl:x.rawCoverUrl??x.coverUrl??'',
-    trailerUrl:x.rawTrailerUrl??x.trailerUrl??'',
-    description:x.description||''
+const formValuesOf = x => ({
+    title: x.title || '',
+    releaseDate: dateInput(x.releaseDate),
+    developer: x.developer || '',
+    publisher: x.publisher || '',
+    genres: Array.isArray(x.genres)
+        ? x.genres.join(', ')
+        : (x.genres || ''),
+    coverUrl: x.rawCoverUrl ?? x.coverUrl ?? '',
+    trailerUrl: x.rawTrailerUrl ?? x.trailerUrl ?? '',
+    description: x.description || ''
 });
 // Validation, busy state (no double submissions) and server errors for a gameFieldsForm.
 // The request is never cancelled (the server may already be processing it). When it settles:
@@ -1827,7 +2034,10 @@ async function onGoogleCredential(credential){
 }
 
 // ---------- Library (API: GameNestLibrary) ----------
-let libraryFilter='';
+let libraryFilter = '';
+let librarySearch = '';
+let librarySort = 'title';
+let libraryPurchasedOnly = false;
 // Same structure as the catalog card (cover, title, description, actions at the bottom), plus the status controls.
 // The whole card opens the game page, except for archived games (their page is gone from the catalog).
 // The status select, "Куплено" and "Прибрати" sit above the card link, so they keep working on their own.
@@ -1855,6 +2065,77 @@ function libraryCard(item){
             </div>
         </article>`
 }
+
+
+function renderLibraryGrid() {
+    const grid = $('#libraryGrid');
+    if (!grid) return;
+
+    const items = Library.state.items || [];
+    const query = librarySearch.trim().toLocaleLowerCase('uk');
+
+    const shown = items
+        .filter(item => {
+            const matchesStatus =
+                !libraryFilter || item.status === libraryFilter;
+
+            const title = item.game?.title || '';
+            const matchesSearch = title
+                .toLocaleLowerCase('uk')
+                .includes(query);
+
+            const matchesPurchased =
+                !libraryPurchasedOnly || item.purchased;
+
+            return matchesStatus && matchesSearch && matchesPurchased;
+        })
+        .sort((a, b) => {
+    const titleA = a.game?.title || '';
+    const titleB = b.game?.title || '';
+
+    if (librarySort === 'title-desc') {
+        return titleB.localeCompare(titleA, 'uk');
+    }
+
+    if (librarySort === 'purchased') {
+        return Number(b.purchased) - Number(a.purchased)
+            || titleA.localeCompare(titleB, 'uk');
+    }
+
+    if (librarySort === 'status') {
+        const statuses = Library.STATUSES.map(s => s.value);
+        return statuses.indexOf(a.status) - statuses.indexOf(b.status)
+            || titleA.localeCompare(titleB, 'uk');
+    }
+
+    return titleA.localeCompare(titleB, 'uk');
+});
+
+    grid.innerHTML = shown.length
+        ? shown.map(libraryCard).join('')
+        : `<div class="empty" style="grid-column:1/-1">
+    <h3>${items.length
+        ? 'Ігор не знайдено'
+        : 'Бібліотека поки порожня'}</h3>
+    <p>${items.length
+        ? 'Спробуй змінити параметри пошуку або фільтри.'
+        : 'Додай ігри з каталогу GameNest.'}</p>
+    ${items.length ? `
+        <button class="btn primary" data-lib-reset>
+            Скинути всі фільтри
+        </button>
+    ` : ''}
+   </div>`;
+
+    $$('[data-libfilter]').forEach(button => {
+        button.classList.toggle(
+            'active',
+            button.dataset.libfilter === libraryFilter
+        );
+    });
+
+}
+
 function libraryPage(){
     beginView(()=>libraryPage());
     const u=requireSignedIn('library','Увійди, щоб переглянути свою бібліотеку.');
@@ -1900,8 +2181,24 @@ function libraryPage(){
     const items=ls.items;
     const count=v=>items.filter(i=>i.status===v).length;
     if(libraryFilter&&!Library.STATUSES.some(s=>s.value===libraryFilter))libraryFilter='';
-    const shown=items.filter(i=>!libraryFilter||i.status===libraryFilter)
-        .sort((a,b)=>(a.game?.title||'').localeCompare(b.game?.title||'','uk'));
+    const shown = items
+    .filter(item => {
+        const matchesStatus =
+            !libraryFilter || item.status === libraryFilter;
+
+        const title = item.game?.title || '';
+        const matchesSearch = title
+            .toLocaleLowerCase('uk')
+            .includes(librarySearch.trim().toLocaleLowerCase('uk'));
+
+        return matchesStatus && matchesSearch;
+    })
+    .sort((a, b) =>
+        (a.game?.title || '').localeCompare(
+            b.game?.title || '',
+            'uk'
+        )
+    );
     page(`
             <div class="stat-grid">${[{label:'Ігор у бібліотеці',n:items.length},{label:'Зараз граю',n:count('Playing')},{label:'Пройдено',n:count('Completed')},{label:'Куплено',n:items.filter(i=>i.purchased).length}].map(x=>`
             <div class="stat">
@@ -1912,6 +2209,28 @@ function libraryPage(){
             </div>`).join('')}
             </div>${items.length?`
             <div class="toolbar filters">
+            
+            <input
+            class="search"
+            id="librarySearch"
+            <select class="search" id="librarySort" <label class="checkline">
+            <input
+            type="checkbox"
+            id="libraryPurchasedOnly"
+            ${libraryPurchasedOnly ? 'checked' : ''}
+            >
+            <span>Лише куплені</span>
+            </label> aria-label="Сортування бібліотеки">
+            <option value="title" ${librarySort === 'title' ? 'selected' : ''}>За назвою: А–Я</option>
+            <option value="title-desc" ${librarySort === 'title-desc' ? 'selected' : ''}>За назвою: Я–А</option>
+            <option value="purchased" ${librarySort === 'purchased' ? 'selected' : ''}>Спочатку куплені</option>
+            <option value="status" ${librarySort === 'status' ? 'selected' : ''}>За статусом</option>
+            </select>
+            type="search"
+            placeholder="⌕ Пошук у бібліотеці..."
+            value="${esc(librarySearch)}"
+            aria-label="Пошук у бібліотеці"
+>
             <button class="chip ${libraryFilter===''?'active':''}" data-libfilter="">Усі (${items.length})
             </button>${Library.STATUSES.map(s=>`
             <button class="chip ${libraryFilter===s.value?'active':''}" data-libfilter="${esc(s.value)}">${esc(s.label)} (${count(s.value)})
@@ -1929,8 +2248,30 @@ function libraryPage(){
             </button>
             </div>`}
             </div>`);
-    $$('[data-libfilter]').forEach(b=>b.addEventListener('click',()=>{libraryFilter=b.dataset.libfilter;libraryPage()}));
-    bindLibraryGrid()
+            $$('[data-libfilter]').forEach(button => {
+                button.addEventListener('click', () => {
+                    libraryFilter = button.dataset.libfilter;
+                    libraryPage();
+                });
+            });
+
+            $('#librarySearch')?.addEventListener('input', event => {
+                librarySearch = event.target.value;
+                libraryPage();
+            });
+
+            $('#librarySort')?.addEventListener('change', event => {
+            librarySort = event.target.value;
+            renderLibraryGrid();
+            bindLibraryGrid();
+            });
+
+            $('#libraryPurchasedOnly')?.addEventListener('change', event => {
+            libraryPurchasedOnly = event.target.checked;
+            renderLibraryGrid();
+            });
+
+            bindLibraryGrid();
 }
 function bindLibraryGrid(){
     const grid=$('#libraryGrid');
@@ -1959,8 +2300,19 @@ function bindLibraryGrid(){
         if(e.target.matches('[data-lib-status]'))save(gameId,{status:e.target.value},card);
         if(e.target.matches('[data-lib-purchased]'))save(gameId,{purchased:e.target.checked},card)
     });
-    grid.addEventListener('click',async e=>{
-        const remove=e.target.closest('[data-lib-remove]');
+    grid.addEventListener('click', async e => {
+    const reset = e.target.closest('[data-lib-reset]');
+
+    if (reset) {
+        libraryFilter = '';
+        librarySearch = '';
+        librarySort = 'title';
+        libraryPurchasedOnly = false;
+        libraryPage();
+        return;
+    }
+
+    const remove = e.target.closest('[data-lib-remove]');
         if(!remove)return;
         const card=remove.closest('[data-lib-item]');
         const gameId=Number(remove.dataset.libRemove);
@@ -2017,7 +2369,10 @@ function myGames(){
             <h3>${esc(g.title)}</h3>
             <div class="small muted">${apiGameMeta(g)||'&nbsp;'}</div>
             </div>
-            </div>${g.description?`
+            </div>${g.genres?.length?`
+            <div class="game-genres">
+                ${g.genres.map(genre=>`<span class="genre-tag">${esc(genre)}</span>`).join('')}
+            </div>`:''}${g.description?`
             <p class="small muted clamp">${esc(g.description)}</p>`:''}
             <div class="row-actions" style="margin-top:12px">
             <button class="btn" data-edit-usergame="${esc(g.id)}">Редагувати</button>
@@ -2602,6 +2957,19 @@ $$('[data-action="admin-catalog-retry"]')
 
         toggleFavoriteGame(game);
         rerender();
+    });
+});
+$$('[data-clear-favorites]').forEach(button => {
+    button.addEventListener('click', () => {
+        if (!getFavoriteGames().length) return;
+
+        if (!confirm('Ти справді хочеш видалити всі ігри з обраного?')) {
+            return;
+        }
+
+        clearFavoriteGames();
+        favorites();
+        toast('Обране очищено.');
     });
 });
 $$('[data-favorites-sort]').forEach(select => {
