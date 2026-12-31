@@ -1521,6 +1521,33 @@ tr:last-child td {
     color: #f0a52e;
 }
 
+.rating-stars.rating-input button {
+    border: none;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    color: #d8cec3;
+    font-size: inherit;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.rating-stars.rating-input button.filled {
+    color: #f0a52e;
+}
+
+.rating-stars.rating-input button:hover {
+    color: #f0a52e;
+    transform: scale(1.15);
+}
+
+.rating-stars.rating-input button:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
+    border-radius: 3px;
+}
+
 .game-rating strong {
     font-size: 16px;
     color: var(--ink);
@@ -1569,6 +1596,7 @@ button.user-pill {
 .clamp {
     display: -webkit-box;
     -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
     margin: 10px 0 0;
