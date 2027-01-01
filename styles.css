@@ -1872,3 +1872,18 @@ button.user-pill {
     font-weight: 600;
     line-height: 1.4;
 }
+
+
+/* Multi-select genre list in shared game forms. */
+.form-grid select[multiple] {
+    width: 100%;
+    min-height: 150px;
+    padding: 10px 12px;
+    border: 1px solid var(--line, #ddd6cd);
+    border-radius: 10px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+}
+.form-grid select[multiple] option { padding: 7px 8px; }
+.library-categories { margin-top: 10px; }
