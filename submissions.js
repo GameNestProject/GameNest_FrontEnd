@@ -47,15 +47,10 @@
     const data = new FormData(form);
 
     const values = Object.fromEntries(
-        FIELDS.map(f => [f, text(data.get(f) ?? '')])
+        FIELDS.filter(f => f !== 'genres').map(f => [f, text(data.get(f) ?? '')])
     );
 
-    values.genres = [...new Set(
-        values.genres
-            .split(',')
-            .map(genre => genre.trim())
-            .filter(Boolean)
-    )];
+    values.genres = [...new Set(data.getAll('genres').map(genre => text(genre)).filter(Boolean))];
 
     return values;
 }
