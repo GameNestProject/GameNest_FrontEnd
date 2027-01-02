@@ -906,7 +906,7 @@ function renderApiDetail(id,view,isCurrent){
     }
     const g=view.game;
     const u=me();
-    const facts=[['Розробник',g.developer],['Видавець',g.publisher],['Дата виходу',fmtDate(g.releaseDate)]].filter(([,v])=>v);
+    const facts=[['Розробник',g.developer],['Видавець',g.publisher],['Дата виходу',fmtDate(g.releaseDate)],['Жанри',Array.isArray(g.genres)?g.genres:[]]].filter(([,v])=>Array.isArray(v)?v.length>0:Boolean(v));
     const loaded=view.status==='success';
     layout(`
             <main class="container" data-page="game">${back}
@@ -932,7 +932,6 @@ function renderApiDetail(id,view,isCurrent){
          <div class="game-rating-section" data-game-rating="${esc(g.id)}">
     <h3>Рейтинг гри</h3>
     <div class="rating-summary">
-        <div class="rating-stars rating-average-stars" aria-label="Середня оцінка ${getGameRating(g.id).average.toFixed(1)} з 5">${getRatingStars(Math.round(getGameRating(g.id).average))}</div>
         <strong class="rating-average-value">${getGameRating(g.id).count ? getGameRating(g.id).average.toFixed(1) : '—'}</strong>
         <span class="muted small">(${getGameRating(g.id).count} ${getGameRating(g.id).count === 1 ? 'голос' : 'голосів'})</span>
     </div>
@@ -940,7 +939,6 @@ function renderApiDetail(id,view,isCurrent){
     <div class="rating-stars rating-input">
         ${Array.from({ length: 5 }, (_, i) => `<button type="button" data-rate-game="${esc(g.id)}" data-rating="${i + 1}" class="${i < getGameRating(g.id).userRating ? 'filled' : ''}" aria-label="Оцінити на ${i + 1}" title="${i + 1} з 5">★</button>`).join('')}
     </div>
-    <p class="muted small">Оцінки наразі зберігаються в цьому браузері.</p>
 </div>
             <section class="game-reviews" data-reviews-game="${esc(g.id)}">
                 <h3>Відгуки гравців</h3>
@@ -964,20 +962,14 @@ function renderApiDetail(id,view,isCurrent){
             <div class="field">
             <label>${esc(k)}
             </label>
-            <div>${esc(v)}
+            <div>${Array.isArray(v)?v.map(genre=>`<span class="genre-tag">${esc(genre)}</span>`).join(' '):esc(v)}
             </div>
             </div>`).join(''):`
             <p class="muted small">Додаткових відомостей поки немає.
             </p>`}
-            <hr class="divider">
-            <h3>Жанри</h3>
-            ${g.genres?.length ? `<div class="game-detail-genres">${g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('')}</div>` : '<p class="muted small">Жанри не вказані.</p>'}
             ${g.trailerUrl?`
             <a class="btn" style="width:100%;margin-top:14px;text-align:center;display:block" href="${esc(g.trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Дивитися трейлер
             </a>`:''}
-            <hr class="divider">
-            <h3>Жанри</h3>
-            <div class="game-sidebar-genres">${g.genres?.length ? g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('') : '<span class="muted small">Жанри не вказані.</span>'}</div>
             <hr class="divider">
             <h3>Моя бібліотека
             </h3>
@@ -1179,8 +1171,8 @@ const formValuesOf = x => ({
     developer: x.developer || '',
     publisher: x.publisher || '',
     genres: Array.isArray(x.genres)
-        ? x.genres.join(', ')
-        : (x.genres || ''),
+        ? [...new Set(x.genres.map(genre=>String(genre).trim()).filter(Boolean))]
+        : (typeof x.genres==='string' ? x.genres.split(/[;,]/).map(genre=>genre.trim()).filter(Boolean) : []),
     coverUrl: x.rawCoverUrl ?? x.coverUrl ?? '',
     trailerUrl: x.rawTrailerUrl ?? x.trailerUrl ?? '',
     description: x.description || ''
@@ -2710,7 +2702,7 @@ function friendsPage() {
                 <button class="btn primary" type="submit">Додати друга</button>
             </form>
             <h2 style="margin-top:24px">Мої друзі (${friends.length})</h2>
-            ${friends.length ? friends.map(name=>`<div class="friend-row"><div class="friend-identity"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong>${esc(name)}</strong></div><button class="btn friend-profile-btn" data-open-user="${esc(name)}">Профіль</button></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
+            ${friends.length ? friends.map(name=>`<div class="friend-row"><div class="friend-identity"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong>${esc(name)}</strong></div><div class="friend-actions"><button class="btn friend-profile-btn" data-open-user="${esc(name)}">Профіль</button><button class="btn danger friend-remove-btn" type="button" data-remove-friend="${esc(name)}">Видалити</button></div></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
         </section></main>`, 'profile');
     $('#localFriendForm')?.addEventListener('submit', async event=>{
         event.preventDefault();
@@ -2728,6 +2720,14 @@ function friendsPage() {
         finally { if (submit?.isConnected) submit.disabled = false; }
     });
     $$('[data-open-user]').forEach(button=>button.addEventListener('click',()=>go('user',button.dataset.openUser)));
+    $$('[data-remove-friend]').forEach(button=>button.addEventListener('click',()=>{
+        const name=button.dataset.removeFriend;
+        if(!name||!confirm(`Видалити ${name} зі списку друзів?`))return;
+        const updated=getLocalFriends().filter(friend=>friend.toLocaleLowerCase()!==name.toLocaleLowerCase());
+        localStorage.setItem('gamenest_friends',JSON.stringify(updated));
+        toast('Друга видалено зі списку.');
+        friendsPage();
+    }));
 }
 
 // ---------- Navigation ----------
@@ -3009,10 +3009,8 @@ $$('[data-rate-game]').forEach(button => {
         if (ratingValue) ratingValue.textContent = `Твоя оцінка: ${rating} / 5`;
         const stats = getGameRating(id);
         const average = section.querySelector('.rating-average-value');
-        const stars = section.querySelector('.rating-average-stars');
         const count = section.querySelector('.rating-summary .muted');
         if (average) average.textContent = stats.count ? stats.average.toFixed(1) : '—';
-        if (stars) stars.innerHTML = getRatingStars(Math.round(stats.average));
         if (count) count.textContent = `(${stats.count} ${stats.count === 1 ? 'голос' : 'голосів'})`;
         toast(`Ти оцінив гру на ${rating} з 5 ⭐`);
     });
