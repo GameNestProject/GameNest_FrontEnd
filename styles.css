@@ -1959,3 +1959,22 @@ button.user-pill {
     position: relative;
     z-index: 1;
 }
+
+
+/* Game detail facts and friend-list actions */
+.friend-actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.friend-remove-btn {
+    color: #a43d32;
+    border-color: rgba(164, 61, 50, 0.28);
+    background: transparent;
+}
+.friend-remove-btn:hover {
+    background: rgba(164, 61, 50, 0.08);
+}
