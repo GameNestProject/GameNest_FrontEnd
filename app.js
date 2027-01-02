@@ -54,19 +54,22 @@ function getGameRating(id) {
     const ratings = loadGameRatings();
     const value = Number(ratings[Number(id)]);
     const userRating = Number.isInteger(value) && value >= 1 && value <= 5 ? value : 0;
-    // Browser-local aggregate only. A real all-users average requires a shared backend endpoint.
+    // Browser-local aggregate only. Cross-user/public totals require backend endpoints.
     const votes = [];
     try {
         for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (!key || !key.startsWith('gamenest_game_ratings_')) continue;
-            const saved = JSON.parse(localStorage.getItem(key) || '{}');
-            const score = Number(saved?.[Number(id)]);
-            if (Number.isInteger(score) && score >= 1 && score <= 5) votes.push(score);
+            const storageKey = localStorage.key(i);
+            if (!storageKey?.startsWith('gamenest_game_ratings_')) continue;
+            const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+            const vote = Number(saved?.[Number(id)]);
+            if (Number.isInteger(vote) && vote >= 1 && vote <= 5) votes.push(vote);
         }
     } catch (error) { console.warn('Не вдалося підрахувати локальний рейтинг:', error); }
-    const average = votes.length ? votes.reduce((sum, score) => sum + score, 0) / votes.length : 0;
-    return { userRating, average, count: votes.length };
+    return {
+        userRating,
+        average: votes.length ? votes.reduce((sum, vote) => sum + vote, 0) / votes.length : 0,
+        count: votes.length
+    };
 }
 
 function setGameRating(id, rating) {
@@ -189,8 +192,7 @@ function layout(content,active){
             <footer class="footer">
             <span>GAMENEST · PERSONAL GAME TRACKER
             </span>
-            <span>Твоя колекція. Твій темп. Без автоматичних відсотків проходження.
-            </span>
+
             </footer>
             </div>`;
     bind()
@@ -922,37 +924,23 @@ function renderApiDetail(id,view,isCurrent){
             </p>
             </div>
             </div>
-
-            <section class="game-description">
-                <h3>Про гру</h3>
-                <p style="line-height:1.8;color:#6e655f;white-space:pre-line">${esc(g.description||'Опис цієї гри ще не додано.')}</p>
-            </section>
+            
+            <h3>Про гру
+            </h3>
+            <p class="game-description">${esc(g.description || 'Опис цієї гри ще не додано.')}</p>
 
          <div class="game-rating-section" data-game-rating="${esc(g.id)}">
     <h3>Рейтинг гри</h3>
-
-    <p class="muted small" data-rating-value>
-        ${getGameRating(g.id).userRating
-            ? `Твоя оцінка: ${getGameRating(g.id).userRating} / 5`
-            : 'Постав оцінку від 1 до 5 зірок.'}
-    </p>
-
     <div class="rating-summary">
+        <div class="rating-stars rating-average-stars" aria-label="Середня оцінка ${getGameRating(g.id).average.toFixed(1)} з 5">${getRatingStars(Math.round(getGameRating(g.id).average))}</div>
+        <strong class="rating-average-value">${getGameRating(g.id).count ? getGameRating(g.id).average.toFixed(1) : '—'}</strong>
+        <span class="muted small">(${getGameRating(g.id).count} ${getGameRating(g.id).count === 1 ? 'голос' : 'голосів'})</span>
+    </div>
+    <p class="muted small" data-rating-value>${getGameRating(g.id).userRating ? `Твоя оцінка: ${getGameRating(g.id).userRating} / 5` : 'Постав свою оцінку:'}</p>
     <div class="rating-stars rating-input">
-        ${Array.from({ length: 5 }, (_, i) => `
-            <button
-                type="button"
-                data-rate-game="${esc(g.id)}"
-                data-rating="${i + 1}"
-                class="${i < getGameRating(g.id).userRating ? 'filled' : ''}"
-                aria-label="Оцінити на ${i + 1}"
-                title="${i + 1} з 5"
-            >★</button>
-        `).join('')}
+        ${Array.from({ length: 5 }, (_, i) => `<button type="button" data-rate-game="${esc(g.id)}" data-rating="${i + 1}" class="${i < getGameRating(g.id).userRating ? 'filled' : ''}" aria-label="Оцінити на ${i + 1}" title="${i + 1} з 5">★</button>`).join('')}
     </div>
-    <span class="rating-average" data-rating-average>${getGameRating(g.id).count ? `${getGameRating(g.id).average.toFixed(1)} / 5 · ${getGameRating(g.id).count}` : '— / 5 · 0'}</span>
-    </div>
-    <p class="muted small">Середня оцінка серед голосів, збережених у цьому браузері. Для спільного рейтингу всіх гравців потрібен API.</p>
+    <p class="muted small">Оцінки наразі зберігаються в цьому браузері.</p>
 </div>
             <section class="game-reviews" data-reviews-game="${esc(g.id)}">
                 <h3>Відгуки гравців</h3>
@@ -987,6 +975,9 @@ function renderApiDetail(id,view,isCurrent){
             ${g.trailerUrl?`
             <a class="btn" style="width:100%;margin-top:14px;text-align:center;display:block" href="${esc(g.trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Дивитися трейлер
             </a>`:''}
+            <hr class="divider">
+            <h3>Жанри</h3>
+            <div class="game-sidebar-genres">${g.genres?.length ? g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('') : '<span class="muted small">Жанри не вказані.</span>'}</div>
             <hr class="divider">
             <h3>Моя бібліотека
             </h3>
@@ -2075,6 +2066,12 @@ function renderLibraryGrid() {
             || titleA.localeCompare(titleB, 'uk');
     }
 
+    if (librarySort === 'genre') {
+        const genreA = (a.game?.genres || []).join(', ');
+        const genreB = (b.game?.genres || []).join(', ');
+        return genreA.localeCompare(genreB, 'uk') || titleA.localeCompare(titleB, 'uk');
+    }
+
     return titleA.localeCompare(titleB, 'uk');
 });
 
@@ -2158,12 +2155,17 @@ function libraryPage(){
         const matchesGenre = !libraryGenre || (item.game?.genres || []).includes(libraryGenre);
         return matchesStatus && matchesSearch && matchesPurchased && matchesGenre;
     })
-    .sort((a, b) =>
-        (a.game?.title || '').localeCompare(
-            b.game?.title || '',
-            'uk'
-        )
-    );
+    .sort((a, b) => {
+        if (librarySort === 'genre') {
+            const ga = (a.game?.genres || []).join(', ');
+            const gb = (b.game?.genres || []).join(', ');
+            return ga.localeCompare(gb, 'uk') || (a.game?.title || '').localeCompare(b.game?.title || '', 'uk');
+        }
+        if (librarySort === 'title-desc') return (b.game?.title || '').localeCompare(a.game?.title || '', 'uk');
+        if (librarySort === 'purchased') return Number(b.purchased) - Number(a.purchased);
+        if (librarySort === 'status') return String(a.status || '').localeCompare(String(b.status || ''), 'uk');
+        return (a.game?.title || '').localeCompare(b.game?.title || '', 'uk');
+    });
     page(`
             <div class="stat-grid">${[{label:'Ігор у бібліотеці',n:items.length},{label:'Зараз граю',n:count('Playing')},{label:'Пройдено',n:count('Completed')},{label:'Куплено',n:items.filter(i=>i.purchased).length}].map(x=>`
             <div class="stat">
@@ -2180,6 +2182,7 @@ function libraryPage(){
                 <option value="title-desc" ${librarySort === 'title-desc' ? 'selected' : ''}>За назвою: Я–А</option>
                 <option value="purchased" ${librarySort === 'purchased' ? 'selected' : ''}>Спочатку куплені</option>
                 <option value="status" ${librarySort === 'status' ? 'selected' : ''}>За статусом</option>
+                <option value="genre" ${librarySort === 'genre' ? 'selected' : ''}>За жанром: А–Я</option>
             </select>
             <select class="search" id="libraryGenre" aria-label="Фільтр бібліотеки за жанром">
                 <option value="">Усі жанри</option>
@@ -2707,21 +2710,22 @@ function friendsPage() {
                 <button class="btn primary" type="submit">Додати друга</button>
             </form>
             <h2 style="margin-top:24px">Мої друзі (${friends.length})</h2>
-            ${friends.length ? friends.map(name=>`<div class="friend-card"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong class="friend-name">${esc(name)}</strong><button class="btn friend-profile" data-open-user="${esc(name)}">Профіль</button></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
+            ${friends.length ? friends.map(name=>`<div class="friend-row"><div class="friend-identity"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong>${esc(name)}</strong></div><button class="btn friend-profile-btn" data-open-user="${esc(name)}">Профіль</button></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
         </section></main>`, 'profile');
     $('#localFriendForm')?.addEventListener('submit', async event=>{
-        event.preventDefault(); const form=event.currentTarget;
-        const name=String(new FormData(form).get('username')||'').trim();
-        if (!name || name.toLowerCase() === String(me()?.username || '').toLowerCase()) { toast('Вкажи нік іншого користувача.'); return; }
-        const submit=form.querySelector('button[type="submit"]');
-        if (submit) submit.disabled=true;
+        event.preventDefault();
+        const form = event.currentTarget;
+        const name = String(new FormData(form).get('username') || '').trim();
+        if (!name || name.toLocaleLowerCase() === u.username.toLocaleLowerCase()) { toast('Вкажи нік іншого користувача.'); return; }
+        const submit = form.querySelector('button[type="submit"]');
+        if (submit) submit.disabled = true;
         try {
-            const profile=await Profile.getPublic(name);
-            if (!profile?.username) { toast('Гравця не існує або його профіль приватний.'); return; }
-            if (saveLocalFriend(profile.username)) { toast('Гравця додано до локального списку друзів.'); friendsPage(); }
+            const publicProfile = await window.GameNestProfile.getPublic(name);
+            if (!publicProfile) { toast('Гравця не існує або його профіль приватний.'); return; }
+            if (saveLocalFriend(publicProfile.username)) { toast('Гравця додано до локального списку друзів.'); friendsPage(); }
             else toast('Цей гравець уже є у списку друзів.');
-        } catch (error) { toast('Не вдалося перевірити гравця. Спробуй пізніше.'); }
-        finally { if (submit?.isConnected) submit.disabled=false; }
+        } catch (error) { toast(describe(error) || 'Не вдалося перевірити користувача.'); }
+        finally { if (submit?.isConnected) submit.disabled = false; }
     });
     $$('[data-open-user]').forEach(button=>button.addEventListener('click',()=>go('user',button.dataset.openUser)));
 }
@@ -2851,7 +2855,7 @@ window.addEventListener('popstate', () => {
     openCurrentRoute();
 });
 function bind(){
-    $$('[data-add-local-friend]').forEach(button=>button.addEventListener('click',async()=>{try{const name=button.dataset.addLocalFriend;const profile=await Profile.getPublic(name);if(!profile?.username){toast('Гравця не існує або його профіль приватний.');return;}toast(saveLocalFriend(profile.username)?'Додано до локального списку друзів.':'Цей користувач уже є у списку або це твій профіль.');}catch{toast('Не вдалося перевірити користувача.');}}));
+    $$('[data-add-local-friend]').forEach(button=>button.addEventListener('click',()=>{try{const name=button.dataset.addLocalFriend;if(!name||name.toLocaleLowerCase()===me()?.username?.toLocaleLowerCase()){toast('Не можна додати цей профіль.');return;}toast(saveLocalFriend(name)?'Додано до локального списку друзів.':'Цей користувач уже є у списку або це твій профіль.');}catch{toast('Не вдалося зберегти список друзів.');}}));
     $$('[data-review-form]').forEach(form => {
         renderLocalReviews(form.dataset.reviewForm);
         form.addEventListener('submit', event => {
@@ -3002,13 +3006,14 @@ $$('[data-rate-game]').forEach(button => {
         });
 
         const ratingValue = section.querySelector('[data-rating-value]');
-        if (ratingValue) {
-            ratingValue.textContent = `Твоя оцінка: ${rating} з 5`;
-        }
-
-        const summary = getGameRating(id);
-        const average = section.querySelector('[data-rating-average]');
-        if (average) average.textContent = `${summary.average.toFixed(1)} / 5 · ${summary.count}`;
+        if (ratingValue) ratingValue.textContent = `Твоя оцінка: ${rating} / 5`;
+        const stats = getGameRating(id);
+        const average = section.querySelector('.rating-average-value');
+        const stars = section.querySelector('.rating-average-stars');
+        const count = section.querySelector('.rating-summary .muted');
+        if (average) average.textContent = stats.count ? stats.average.toFixed(1) : '—';
+        if (stars) stars.innerHTML = getRatingStars(Math.round(stats.average));
+        if (count) count.textContent = `(${stats.count} ${stats.count === 1 ? 'голос' : 'голосів'})`;
         toast(`Ти оцінив гру на ${rating} з 5 ⭐`);
     });
 });
