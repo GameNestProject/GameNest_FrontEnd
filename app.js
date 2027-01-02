@@ -922,7 +922,6 @@ function renderApiDetail(id,view,isCurrent){
             </h1>
             <p class="muted">${[g.developer,g.publisher].filter(Boolean).map(esc).join(' · ')}
             </p>
-            ${g.genres?.length ? `<div class="game-detail-genres">${g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('')}</div>` : ''}
             </div>
             </div>
             
@@ -945,7 +944,6 @@ function renderApiDetail(id,view,isCurrent){
 </div>
             <section class="game-reviews" data-reviews-game="${esc(g.id)}">
                 <h3>Відгуки гравців</h3>
-                <p class="muted small">Чернеткова версія: відгуки поки зберігаються лише в цьому браузері.</p>
                 <form class="review-form" data-review-form="${esc(g.id)}">
                     <label for="review-${esc(g.id)}">Твій відгук</label>
                     <textarea id="review-${esc(g.id)}" name="review" maxlength="2000" required placeholder="Поділися враженнями від гри..."></textarea>
@@ -970,7 +968,11 @@ function renderApiDetail(id,view,isCurrent){
             </div>
             </div>`).join(''):`
             <p class="muted small">Додаткових відомостей поки немає.
-            </p>`}${g.trailerUrl?`
+            </p>`}
+            <hr class="divider">
+            <h3>Жанри</h3>
+            ${g.genres?.length ? `<div class="game-detail-genres">${g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('')}</div>` : '<p class="muted small">Жанри не вказані.</p>'}
+            ${g.trailerUrl?`
             <a class="btn" style="width:100%;margin-top:14px;text-align:center;display:block" href="${esc(g.trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Дивитися трейлер
             </a>`:''}
             <hr class="divider">
@@ -1442,7 +1444,7 @@ function adminShell(tab,body){
             </div>
             <h1 style="font-size:36px">Адміністрування GameNest
             </h1>
-            <p class="muted">Модеруй пропозиції користувачів і керуй каталогом GameNest. Зміни одразу потрапляють на сервер; редагування й архівування гри — на сторінці гри.
+            <p class="muted">Модеруй пропозиції користувачів і керуй каталогом GameNest.
             </p>${adminTabs(tab)}${body}
             </main>`,'admin')
 }
@@ -2663,7 +2665,7 @@ function publicProfile(username){
             </h1>
             </div>
             </div>
-            <p class="muted small">Публічна сторінка профілю. Додаткові дані та спільний список друзів з’являться після підключення API.
+            <p class="muted small">Публічна сторінка профілю.
             </p>${!own && me()?`<button class="btn primary" data-add-local-friend="${esc(p.username)}">＋ Додати в друзі</button>`:''}${own?`
             <button class="btn" data-go="settings">Налаштування приватності
             </button>`:''}
@@ -2702,7 +2704,6 @@ function friendsPage() {
     const friends = getLocalFriends();
     layout(`<main class="container" data-page="friends">
         <div class="eyebrow">Соціальний простір</div><h1>Друзі</h1>
-        <p class="muted">Інтерфейс друзів підготовлено. Поки список зберігається лише в цьому браузері; запити та синхронізацію додасть бекенд.</p>
         <section class="panel" style="max-width:720px">
             <form id="localFriendForm" class="row-actions">
                 <input class="search" name="username" required minlength="3" placeholder="Ім’я користувача GameNest" aria-label="Ім’я користувача">
