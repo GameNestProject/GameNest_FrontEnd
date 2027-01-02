@@ -1873,17 +1873,31 @@ button.user-pill {
     line-height: 1.4;
 }
 
-
-/* Multi-select genre list in shared game forms. */
-.form-grid select[multiple] {
+/* Поля множинного вибору жанрів у формах гри */
+.genre-multiselect {
     width: 100%;
     min-height: 150px;
     padding: 10px 12px;
-    border: 1px solid var(--line, #ddd6cd);
-    border-radius: 10px;
-    background: #fff;
-    color: inherit;
+    border: 1px solid var(--line, #ded6cc);
+    border-radius: 12px;
+    background: var(--surface, #fffdfa);
+    color: var(--text, #292522);
     font: inherit;
 }
-.form-grid select[multiple] option { padding: 7px 8px; }
-.library-categories { margin-top: 10px; }
+.genre-multiselect option { padding: 7px 9px; border-radius: 6px; }
+.genre-multiselect option:checked { background: #e9d7c9 linear-gradient(0deg,#e9d7c9 0%,#e9d7c9 100%); color: #30241e; }
+
+/* Жанри на сторінці гри */
+.game-detail-genres { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0 18px; }
+
+/* Відгуки та локальні соціальні прототипи */
+.game-reviews { margin-top:30px; }
+.review-form { display:grid; gap:10px; margin:14px 0 20px; }
+.review-form textarea { width:100%; min-height:110px; padding:12px; border:1px solid var(--line,#ded6cc); border-radius:12px; background:var(--surface,#fffdfa); color:inherit; font:inherit; }
+.review-item { padding:14px 0; border-bottom:1px solid var(--line,#e8dfd5); }
+.review-item time { display:block; margin-top:3px; color:var(--muted,#81766e); font-size:12px; }
+.review-item p { margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.rating-stars { display:flex; align-items:center; gap:5px; }
+.rating-stars button { border:0; background:transparent; color:#c9c1b8; font-size:30px; cursor:pointer; padding:2px; }
+.rating-stars button.filled { color:#e5a52b; }
+.rating-stars button:focus-visible { outline:2px solid currentColor; outline-offset:3px; border-radius:5px; }
