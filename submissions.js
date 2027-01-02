@@ -50,7 +50,11 @@
         FIELDS.filter(f => f !== 'genres').map(f => [f, text(data.get(f) ?? '')])
     );
 
-    values.genres = [...new Set(data.getAll('genres').map(genre => text(genre)).filter(Boolean))];
+    const genreField = form.elements.namedItem('genres');
+    const selectedGenres = genreField instanceof HTMLSelectElement && genreField.multiple
+        ? [...genreField.selectedOptions].map(option => text(option.value))
+        : String(data.get('genres') ?? '').split(',').map(genre => genre.trim());
+    values.genres = [...new Set(selectedGenres.filter(Boolean))];
 
     return values;
 }
