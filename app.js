@@ -53,15 +53,20 @@ function loadGameRatings() {
 function getGameRating(id) {
     const ratings = loadGameRatings();
     const value = Number(ratings[Number(id)]);
-    const userRating = Number.isInteger(value) && value >= 1 && value <= 5
-        ? value
-        : 0;
-
-    return {
-        userRating,
-        average: userRating,
-        count: userRating ? 1 : 0
-    };
+    const userRating = Number.isInteger(value) && value >= 1 && value <= 5 ? value : 0;
+    // Browser-local aggregate only. A real all-users average requires a shared backend endpoint.
+    const votes = [];
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith('gamenest_game_ratings_')) continue;
+            const saved = JSON.parse(localStorage.getItem(key) || '{}');
+            const score = Number(saved?.[Number(id)]);
+            if (Number.isInteger(score) && score >= 1 && score <= 5) votes.push(score);
+        }
+    } catch (error) { console.warn('Не вдалося підрахувати локальний рейтинг:', error); }
+    const average = votes.length ? votes.reduce((sum, score) => sum + score, 0) / votes.length : 0;
+    return { userRating, average, count: votes.length };
 }
 
 function setGameRating(id, rating) {
@@ -915,22 +920,24 @@ function renderApiDetail(id,view,isCurrent){
             </h1>
             <p class="muted">${[g.developer,g.publisher].filter(Boolean).map(esc).join(' · ')}
             </p>
-            ${g.genres?.length ? `<div class="game-detail-genres">${g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('')}</div>` : ''}
             </div>
             </div>
-            
-            <h3>Про гру
-            </h3>
-            
+
+            <section class="game-description">
+                <h3>Про гру</h3>
+                <p style="line-height:1.8;color:#6e655f;white-space:pre-line">${esc(g.description||'Опис цієї гри ще не додано.')}</p>
+            </section>
+
          <div class="game-rating-section" data-game-rating="${esc(g.id)}">
     <h3>Рейтинг гри</h3>
 
     <p class="muted small" data-rating-value>
         ${getGameRating(g.id).userRating
-            ? `Твоя оцінка: ${getGameRating(g.id).userRating} / 5 · Публічний рейтинг буде доступний після підключення API`
-            : 'Постав оцінку від 1 до 5 зірок. Поки вона зберігається лише в цьому браузері.'}
+            ? `Твоя оцінка: ${getGameRating(g.id).userRating} / 5`
+            : 'Постав оцінку від 1 до 5 зірок.'}
     </p>
 
+    <div class="rating-summary">
     <div class="rating-stars rating-input">
         ${Array.from({ length: 5 }, (_, i) => `
             <button
@@ -943,10 +950,12 @@ function renderApiDetail(id,view,isCurrent){
             >★</button>
         `).join('')}
     </div>
+    <span class="rating-average" data-rating-average>${getGameRating(g.id).count ? `${getGameRating(g.id).average.toFixed(1)} / 5 · ${getGameRating(g.id).count}` : '— / 5 · 0'}</span>
+    </div>
+    <p class="muted small">Середня оцінка серед голосів, збережених у цьому браузері. Для спільного рейтингу всіх гравців потрібен API.</p>
 </div>
             <section class="game-reviews" data-reviews-game="${esc(g.id)}">
                 <h3>Відгуки гравців</h3>
-                <p class="muted small">Чернеткова версія: відгуки поки зберігаються лише в цьому браузері.</p>
                 <form class="review-form" data-review-form="${esc(g.id)}">
                     <label for="review-${esc(g.id)}">Твій відгук</label>
                     <textarea id="review-${esc(g.id)}" name="review" maxlength="2000" required placeholder="Поділися враженнями від гри..."></textarea>
@@ -955,8 +964,7 @@ function renderApiDetail(id,view,isCurrent){
                 <div class="review-list" data-review-list="${esc(g.id)}"></div>
             </section>
 
-            <p style="line-height:1.8;color:#6e655f;white-space:pre-line">${esc(g.description||'Опис цієї гри ще не додано.')}
-            </p>${loaded?'':`
+            ${loaded?'':`
             <div class="notice" role="status" aria-busy="true">Оновлюємо дані гри…
             </div>`}${loaded&&g.gameTitleId?`
             <div id="gameVersions" data-title-id="${esc(g.gameTitleId)}">
@@ -972,7 +980,11 @@ function renderApiDetail(id,view,isCurrent){
             </div>
             </div>`).join(''):`
             <p class="muted small">Додаткових відомостей поки немає.
-            </p>`}${g.trailerUrl?`
+            </p>`}
+            <hr class="divider">
+            <h3>Жанри</h3>
+            ${g.genres?.length ? `<div class="game-detail-genres">${g.genres.map(genre => `<span class="genre-tag">${esc(genre)}</span>`).join('')}</div>` : '<p class="muted small">Жанри не вказані.</p>'}
+            ${g.trailerUrl?`
             <a class="btn" style="width:100%;margin-top:14px;text-align:center;display:block" href="${esc(g.trailerUrl)}" target="_blank" rel="noopener noreferrer">▶ Дивитися трейлер
             </a>`:''}
             <hr class="divider">
@@ -1441,7 +1453,7 @@ function adminShell(tab,body){
             </div>
             <h1 style="font-size:36px">Адміністрування GameNest
             </h1>
-            <p class="muted">Модеруй пропозиції користувачів і керуй каталогом GameNest. Зміни одразу потрапляють на сервер; редагування й архівування гри — на сторінці гри.
+            <p class="muted">Модеруй пропозиції користувачів і керуй каталогом GameNest.
             </p>${adminTabs(tab)}${body}
             </main>`,'admin')
 }
@@ -2650,7 +2662,7 @@ function publicProfile(username){
             </h1>
             </div>
             </div>
-            <p class="muted small">Публічна сторінка профілю. Додаткові дані та спільний список друзів з’являться після підключення API.
+            <p class="muted small">Публічна сторінка профілю.
             </p>${!own && me()?`<button class="btn primary" data-add-local-friend="${esc(p.username)}">＋ Додати в друзі</button>`:''}${own?`
             <button class="btn" data-go="settings">Налаштування приватності
             </button>`:''}
@@ -2689,19 +2701,27 @@ function friendsPage() {
     const friends = getLocalFriends();
     layout(`<main class="container" data-page="friends">
         <div class="eyebrow">Соціальний простір</div><h1>Друзі</h1>
-        <p class="muted">Інтерфейс друзів підготовлено. Поки список зберігається лише в цьому браузері; запити та синхронізацію додасть бекенд.</p>
         <section class="panel" style="max-width:720px">
             <form id="localFriendForm" class="row-actions">
                 <input class="search" name="username" required minlength="3" placeholder="Ім’я користувача GameNest" aria-label="Ім’я користувача">
                 <button class="btn primary" type="submit">Додати друга</button>
             </form>
             <h2 style="margin-top:24px">Мої друзі (${friends.length})</h2>
-            ${friends.length ? friends.map(name=>`<div class="profile-head" style="padding:12px 0;border-bottom:1px solid var(--line,#e8dfd5)"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong>${esc(name)}</strong><button class="btn" data-open-user="${esc(name)}">Профіль</button></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
+            ${friends.length ? friends.map(name=>`<div class="friend-card"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><strong class="friend-name">${esc(name)}</strong><button class="btn friend-profile" data-open-user="${esc(name)}">Профіль</button></div>`).join('') : '<p class="muted">Список поки порожній.</p>'}
         </section></main>`, 'profile');
-    $('#localFriendForm')?.addEventListener('submit', event=>{
-        event.preventDefault(); const name=String(new FormData(event.currentTarget).get('username')||'').trim();
-        try { if(saveLocalFriend(name)) { toast('Додано до локального списку друзів.'); friendsPage(); } else toast('Не вдалося додати: перевір ім’я або чи немає його вже у списку.'); }
-        catch { toast('Не вдалося зберегти список друзів.'); }
+    $('#localFriendForm')?.addEventListener('submit', async event=>{
+        event.preventDefault(); const form=event.currentTarget;
+        const name=String(new FormData(form).get('username')||'').trim();
+        if (!name || name.toLowerCase() === String(me()?.username || '').toLowerCase()) { toast('Вкажи нік іншого користувача.'); return; }
+        const submit=form.querySelector('button[type="submit"]');
+        if (submit) submit.disabled=true;
+        try {
+            const profile=await Profile.getPublic(name);
+            if (!profile?.username) { toast('Гравця не існує або його профіль приватний.'); return; }
+            if (saveLocalFriend(profile.username)) { toast('Гравця додано до локального списку друзів.'); friendsPage(); }
+            else toast('Цей гравець уже є у списку друзів.');
+        } catch (error) { toast('Не вдалося перевірити гравця. Спробуй пізніше.'); }
+        finally { if (submit?.isConnected) submit.disabled=false; }
     });
     $$('[data-open-user]').forEach(button=>button.addEventListener('click',()=>go('user',button.dataset.openUser)));
 }
@@ -2831,7 +2851,7 @@ window.addEventListener('popstate', () => {
     openCurrentRoute();
 });
 function bind(){
-    $$('[data-add-local-friend]').forEach(button=>button.addEventListener('click',()=>{try{toast(saveLocalFriend(button.dataset.addLocalFriend)?'Додано до локального списку друзів.':'Цей користувач уже є у списку або це твій профіль.');}catch{toast('Не вдалося зберегти список друзів.');}}));
+    $$('[data-add-local-friend]').forEach(button=>button.addEventListener('click',async()=>{try{const name=button.dataset.addLocalFriend;const profile=await Profile.getPublic(name);if(!profile?.username){toast('Гравця не існує або його профіль приватний.');return;}toast(saveLocalFriend(profile.username)?'Додано до локального списку друзів.':'Цей користувач уже є у списку або це твій профіль.');}catch{toast('Не вдалося перевірити користувача.');}}));
     $$('[data-review-form]').forEach(form => {
         renderLocalReviews(form.dataset.reviewForm);
         form.addEventListener('submit', event => {
@@ -2986,6 +3006,9 @@ $$('[data-rate-game]').forEach(button => {
             ratingValue.textContent = `Твоя оцінка: ${rating} з 5`;
         }
 
+        const summary = getGameRating(id);
+        const average = section.querySelector('[data-rating-average]');
+        if (average) average.textContent = `${summary.average.toFixed(1)} / 5 · ${summary.count}`;
         toast(`Ти оцінив гру на ${rating} з 5 ⭐`);
     });
 });
