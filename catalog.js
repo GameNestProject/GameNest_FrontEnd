@@ -51,14 +51,19 @@ function normalize(game) {
         ? null
         : new Date(parsed);
 
-    const genres = Array.isArray(game.genres)
-        ? [...new Set(
-            game.genres
-                .filter(genre => typeof genre === 'string')
-                .map(genre => genre.trim())
-                .filter(Boolean)
-        )]
-        : [];
+    const rawGenres = Array.isArray(game.genres)
+        ? game.genres
+        : (typeof game.genres === 'string' ? game.genres.split(/[;,]/) : []);
+    const seenGenres = new Set();
+    const genres = rawGenres
+        .filter(genre => typeof genre === 'string')
+        .map(genre => genre.trim())
+        .filter(genre => {
+            const key = genre.toLocaleLowerCase('uk');
+            if (!key || seenGenres.has(key)) return false;
+            seenGenres.add(key);
+            return true;
+        });
 
     return Object.freeze({
         source: 'api',
