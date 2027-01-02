@@ -1901,3 +1901,15 @@ button.user-pill {
 .rating-stars button { border:0; background:transparent; color:#c9c1b8; font-size:30px; cursor:pointer; padding:2px; }
 .rating-stars button.filled { color:#e5a52b; }
 .rating-stars button:focus-visible { outline:2px solid currentColor; outline-offset:3px; border-radius:5px; }
+
+
+/* Game detail layout refinements */
+.game-description { margin: 20px 0 24px; }
+.game-description h3 { margin-bottom: 8px; }
+.rating-summary { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.rating-average { display:inline-flex; align-items:center; justify-content:center; min-width:86px; padding:6px 12px; border:1px solid var(--line,#ded6cc); border-radius:999px; background:#fffaf5; color:var(--text,#292522); font-size:13px; font-weight:700; white-space:nowrap; }
+.friend-card { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:158px; padding:14px 120px; border-bottom:1px solid var(--line,#e8dfd5); text-align:center; }
+.friend-card .avatar { flex:0 0 auto; margin:0 0 12px; }
+.friend-name { display:block; width:100%; text-align:center; overflow-wrap:anywhere; }
+.friend-profile { position:absolute; right:0; top:50%; transform:translateY(-50%); }
+@media (max-width:600px) { .friend-card { padding:14px 90px; } .friend-profile { right:0; } }
